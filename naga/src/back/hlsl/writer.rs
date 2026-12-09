@@ -2398,14 +2398,14 @@ impl<'a, W: fmt::Write> super::Writer<'a, W> {
                     }
 
                     let last_case = &cases[end_case_idx];
-                    if last_case.body.last().is_none_or(|s| !s.is_terminator()) {
+                    if !ends_with_hlsl_terminator(&last_case.body) {
                         writeln!(self.out, "{indent_level_2}break;")?;
                     }
                 } else {
                     for sta in case.body.iter() {
                         self.write_stmt(module, sta, func_ctx, indent_level_2)?;
                     }
-                    if !case.fall_through && case.body.last().is_none_or(|s| !s.is_terminator()) {
+                    if !case.fall_through && !ends_with_hlsl_terminator(&case.body) {
                         writeln!(self.out, "{indent_level_2}break;")?;
                     }
                 }
@@ -5343,6 +5343,17 @@ fn only_writes_discarded_depth(module: &Module, entry_point: &crate::EntryPoint)
                 _ => is_frag_depth(result.binding.as_ref()),
             }
         })
+}
+
+/// Returns `true` if `block` ends in a statement after which FXC accepts the end of a `switch` case.
+///
+/// FXC rejects a non-empty case ending in `discard;` with X3533 ("non-empty case statements must
+/// have break or return"), so unlike [`Statement::is_terminator`] this does not count
+/// [`Statement::Kill`]. DXC accepts either form.
+fn ends_with_hlsl_terminator(block: &crate::Block) -> bool {
+    block
+        .last()
+        .is_some_and(|s| s.is_terminator() && !matches!(s, crate::Statement::Kill))
 }
 
 /// Returns `true` if the function described by `func_ctx` is an entry point that returns nothing,
